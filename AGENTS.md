@@ -29,10 +29,12 @@
 - 集群端到端冒烟：`./scripts/e2e-smoke.sh`
 - HPA 压测：`k6 run -e BASE_URL=http://127.0.0.1:8088 scripts/stress-test.js`
 
-## oil-dev 开发约定
+## 开发约定（oil-dev）
 
-- **快测命令**（预算 ≤ 30s）：`go build ./... && python3 -m py_compile ai-service/main.py`
-- **完整本地门禁**：`./scripts/verify-local.sh`
-- **重构建触发目录**：`proto/`、`gateway-api/`、`core-rpc/`、`task-worker/`、`ai-service/`、`frontend/`（仅改 `deploy/k8s/` 或文档时无需重新 `docker build`）
-- **高风险目录**：`proto/`（契约变更影响多服务）、`deploy/k8s/`（影响集群调度、探针与 HPA）
-- **文件规模上限**：单微服务 `main.go` / `main.py` ≤ 260 行
+- **快测**：`go build ./{target} && python3 -m py_compile ai-service/main.py`
+- **重测**：`./scripts/e2e-smoke.sh`
+- **门禁**：`./scripts/verify-local.sh`
+- **高风险**：`proto/`、`deploy/k8s/`
+- **禁改**：`proto/pb/`
+- **重构建**：`proto/`、`gateway-api/`、`core-rpc/`、`task-worker/`、`ai-service/`、`frontend/`
+- **文件上限**：`500`
