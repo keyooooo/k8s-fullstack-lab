@@ -1,0 +1,74 @@
+# =============================================================================
+# 07-hpa.yaml
+# 作用：为 gateway-api 与 core-rpc 配置 autoscaling/v2 HPA 自动弹性扩容
+# 扩容策略：
+#   - 依赖 metrics-server（minikube addons enable metrics-server）与容器 resources.requests.cpu
+#   - CPU 平均利用率超过 50% 时自动从 2 副本扩容至最多 6 副本
+#   - 演练时配合 k6 压测 GET /api/burn?ms=150，并用 kubectl get hpa -n k8s-lab -w 实时观测
+# =============================================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gateway-api-hpa
+  namespace: k8s-lab
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: gateway-api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 15
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+    scaleDown:
+      # 缩容默认防抖 120s，避免流量短暂回落导致频繁震荡
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: core-rpc-hpa
+  namespace: k8s-lab
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: core-rpc
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 15
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60

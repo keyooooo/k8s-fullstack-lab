@@ -1,0 +1,124 @@
+# =============================================================================
+# 05-ai-service.yaml
+# 作用：部署 Python FastAPI + LangChain 智能体微服务
+# 运维要点：
+#   1. 配置 startupProbe（最长容忍 30 * 3s = 90s），防止 Python/LangChain 冷启动期间被 livenessProbe 误杀
+#   2. 相比 Go 容器分配更高的独立内存配额（256Mi~512Mi）
+#   3. 对话历史存储在外部 Redis，保证任意 AI Pod 销毁/重启/切换后多轮上下文不丢失
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-service-svc
+  namespace: k8s-lab
+spec:
+  type: ClusterIP
+  selector:
+    app: ai-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+  namespace: k8s-lab
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: ai-service
+  template:
+    metadata:
+      labels:
+        app: ai-service
+    spec:
+      terminationGracePeriodSeconds: 30
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: ai-service
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: ai-service
+          image: k8s-lab/ai-service:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: MOCK_LLM
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: MOCK_LLM
+            - name: OPENAI_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: OPENAI_MODEL
+            - name: OPENAI_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: OPENAI_BASE_URL
+            - name: HISTORY_TTL_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: HISTORY_TTL_SECONDS
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: REDIS_URL
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: OPENAI_API_KEY
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          # 启动探针：保护 Python / LangChain 导入耗时，避免冷启动阶段触发 liveness 重启循环
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 15
+            failureThreshold: 3

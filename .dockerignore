@@ -1,0 +1,11 @@
+.git
+.gitignore
+frontend/node_modules
+frontend/dist
+ai-service/.venv
+ai-service/__pycache__
+*.pyc
+deploy/
+scripts/
+README.md
+AGENTS.md

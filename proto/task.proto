@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package taskpb;
+
+option go_package = "k8s-fullstack-lab/proto/pb;taskpb";
+
+// TaskService 提供核心异步任务投递与 CPU 压测能力
+service TaskService {
+  // ProcessTask: 递增 Redis 计数 + 投递 RabbitMQ 消息 + 返回当前处理的 Pod/Node 身份
+  rpc ProcessTask(TaskRequest) returns (TaskResponse);
+
+  // CpuBurn: 执行指定毫秒的 SHA-256 哈希计算，用于 k6 压测触发 K8s HPA 自动扩容
+  rpc CpuBurn(BurnRequest) returns (BurnResponse);
+}
+
+message TaskRequest {
+  string title = 1;
+  string payload = 2;
+}
+
+message TaskResponse {
+  string task_id = 1;
+  int64 total_count = 2;
+  string rpc_pod = 3;
+  string rpc_node = 4;
+  string status = 5;
+}
+
+message BurnRequest {
+  int32 duration_ms = 1;
+}
+
+message BurnResponse {
+  int32 duration_ms = 1;
+  int64 iterations = 2;
+  string digest = 3;
+  string rpc_pod = 4;
+  string rpc_node = 5;
+}

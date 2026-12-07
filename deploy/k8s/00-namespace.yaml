@@ -1,0 +1,11 @@
+# =============================================================================
+# 00-namespace.yaml
+# 作用：为本演练项目创建独立的命名空间 k8s-lab，实现逻辑隔离与一键清理
+# 清理整个实验环境只需：kubectl delete namespace k8s-lab
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k8s-lab
+  labels:
+    app.kubernetes.io/part-of: k8s-fullstack-lab
