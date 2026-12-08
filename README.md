@@ -193,7 +193,15 @@ kubectl -n k8s-lab rollout restart deployment/ai-service
 
 ---
 
-## 五、 清理实验环境
+## 五、 延伸文档与治理规范
+
+- 架构与多实例存储设计：[docs/architecture.md](docs/architecture.md)
+- 运维配置、Helm 多环境发布与排错手册：[docs/operations.md](docs/operations.md)
+- 贡献规范与本地验证门禁：[CONTRIBUTING.md](CONTRIBUTING.md)
+
+---
+
+## 六、 清理实验环境
 
 ```bash
 kubectl delete namespace k8s-lab
