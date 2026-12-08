@@ -1,0 +1,6 @@
+apiVersion: v2
+name: k8s-fullstack-lab
+description: Kubernetes HA & HPA full-stack microservices lab (Go Gin/gRPC/Worker + Python FastAPI/LangChain + React + MySQL/Redis/RabbitMQ)
+type: application
+version: 0.1.0
+appVersion: "v1"

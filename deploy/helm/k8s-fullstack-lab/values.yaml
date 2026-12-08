@@ -1,0 +1,125 @@
+# k8s-fullstack-lab Helm Chart 默认参数（适用于本地 Minikube 演练）
+global:
+  imageTag: "v1"
+  imagePullPolicy: IfNotPresent
+  preStopSleepSeconds: 5
+
+config:
+  httpPort: "8080"
+  grpcPort: "50051"
+  mysqlDatabase: "k8slab"
+  processDelayMs: "200"
+  mockLLM: "true"
+  openaiModel: "gpt-4o-mini"
+  openaiBaseUrl: ""
+  historyTtlSeconds: "3600"
+
+secrets:
+  mysqlRootPassword: "labpass"
+  redisPassword: "labpass"
+  rabbitmqUser: "labuser"
+  rabbitmqPass: "labpass"
+  openaiApiKey: ""
+
+gatewayApi:
+  image: k8s-lab/gateway-api
+  replicas: 2
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "64Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+
+coreRpc:
+  image: k8s-lab/core-rpc
+  replicas: 2
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "64Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+
+taskWorker:
+  image: k8s-lab/task-worker
+  replicas: 2
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "250m"
+      memory: "192Mi"
+
+aiService:
+  image: k8s-lab/ai-service
+  replicas: 2
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+frontend:
+  image: k8s-lab/frontend
+  replicas: 2
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "32Mi"
+    limits:
+      cpu: "200m"
+      memory: "128Mi"
+
+storage:
+  mysql:
+    image: mysql:8.0
+    storageSize: 1Gi
+    innodbBufferPoolSize: "128M"
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "768Mi"
+  redis:
+    image: redis:7-alpine
+    storageSize: 512Mi
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "64Mi"
+      limits:
+        cpu: "250m"
+        memory: "256Mi"
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: ""
+  tls:
+    enabled: false
+    secretName: k8s-lab-tls
+
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCpuUtilization: 50
+  scaleUpWindowSeconds: 15
+  scaleDownWindowSeconds: 120

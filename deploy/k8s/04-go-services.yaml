@@ -99,6 +99,11 @@ spec:
             limits:
               cpu: "500m"
               memory: "256Mi"
+          # 零停机竞态保护：下线前先保持监听 5 秒，等待各节点 kube-proxy 完成 iptables 摘流后再收 SIGTERM
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           # 就绪探针：高频探测 /readyz，支持调用 /api/toggle-ready 后秒级摘除故障节点
           readinessProbe:
             httpGet:
@@ -206,6 +211,11 @@ spec:
             limits:
               cpu: "500m"
               memory: "256Mi"
+          # 零停机竞态保护：等待上游 gRPC 客户端感知 Endpoint 变更后再执行 GracefulStop
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           # K8s 原生 gRPC 探针（直接调用 grpc_health_v1 健康服务）
           readinessProbe:
             grpc:

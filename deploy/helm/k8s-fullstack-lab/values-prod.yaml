@@ -1,0 +1,62 @@
+# 生产环境覆盖配置示例（演示多环境差异化部署，不直接用于低配 Minikube）
+# 使用方式：helm template k8s-lab deploy/helm/k8s-fullstack-lab -f deploy/helm/k8s-fullstack-lab/values-prod.yaml
+global:
+  imageTag: "v2"
+  imagePullPolicy: IfNotPresent
+  preStopSleepSeconds: 10
+
+gatewayApi:
+  replicas: 3
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "128Mi"
+    limits:
+      cpu: "1000m"
+      memory: "512Mi"
+
+coreRpc:
+  replicas: 3
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "128Mi"
+    limits:
+      cpu: "1000m"
+      memory: "512Mi"
+
+taskWorker:
+  replicas: 4
+
+aiService:
+  replicas: 3
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+
+storage:
+  mysql:
+    storageSize: 10Gi
+    innodbBufferPoolSize: "512M"
+  redis:
+    storageSize: 2Gi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: "lab.example.com"
+  tls:
+    enabled: true
+    secretName: lab-example-tls
+
+hpa:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCpuUtilization: 60
+  scaleUpWindowSeconds: 15
+  scaleDownWindowSeconds: 300

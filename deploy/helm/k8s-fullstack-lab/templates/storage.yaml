@@ -1,0 +1,184 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init-sql
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+data:
+  01-init.sql: |
+    CREATE DATABASE IF NOT EXISTS {{ .Values.config.mysqlDatabase }} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    USE {{ .Values.config.mysqlDatabase }};
+    CREATE TABLE IF NOT EXISTS tasks (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      task_id VARCHAR(64) NOT NULL UNIQUE,
+      title VARCHAR(255) NOT NULL,
+      payload TEXT,
+      status VARCHAR(32) NOT NULL DEFAULT 'completed',
+      rpc_pod VARCHAR(128) NOT NULL,
+      rpc_node VARCHAR(128) NOT NULL,
+      worker_pod VARCHAR(128) NOT NULL,
+      worker_node VARCHAR(128) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      processed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  serviceName: mysql-svc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: {{ .Values.storage.mysql.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args:
+            - "--performance-schema=OFF"
+            - {{ printf "--innodb-buffer-pool-size=%s" .Values.storage.mysql.innodbBufferPoolSize | quote }}
+          ports:
+            - containerPort: 3306
+              name: mysql
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: MYSQL_DATABASE
+          resources:
+            {{- toYaml .Values.storage.mysql.resources | nindent 12 }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD"]
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init-sql
+          configMap:
+            name: mysql-init-sql
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.storage.mysql.storageSize }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  selector:
+    app: redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  serviceName: redis-svc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.storage.redis.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command:
+            - "sh"
+            - "-c"
+            - "exec redis-server --appendonly yes --requirepass $REDIS_PASSWORD"
+          ports:
+            - containerPort: 6379
+              name: redis
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: REDIS_PASSWORD
+          resources:
+            {{- toYaml .Values.storage.redis.resources | nindent 12 }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -a $REDIS_PASSWORD ping | grep -q PONG"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -a $REDIS_PASSWORD ping | grep -q PONG"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.storage.redis.storageSize }}

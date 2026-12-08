@@ -12,7 +12,8 @@
 | `task-worker/` | 纯后台 RabbitMQ 消费者写 MySQL | 严禁暴露端口或添加 K8s Service |
 | `ai-service/` | Python FastAPI + LangChain + Redis 记忆 | 保留默认 `MOCK_LLM=true` 开关与 `/healthz` |
 | `frontend/` | React + Vite + Tailwind 观测台 + Nginx | 维持单页 3 张核心演练卡片，勿堆砌复杂业务 |
-| `deploy/k8s/` | `00..07` 带中文运维注释的 K8s 清单 | 改动镜像、探针、反亲和或 HPA 后需端到端复验 |
+| `deploy/k8s/` | `00..07` 带中文运维注释的 K8s 清单 | 改动镜像、探针、反亲和、preStop 或 HPA 后需同步 `deploy/helm/` |
+| `deploy/helm/` | Helm Chart 模板与 `values.yaml` / `values-prod.yaml` | 改动后需运行 `helm lint` 与 `helm template` 校验 |
 | `scripts/` | 构建导入、本地门禁、k6 压测与冒烟测试脚本 | 保持无交互可脚本化执行 |
 
 ## 全局协作红线

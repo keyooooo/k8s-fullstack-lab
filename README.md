@@ -63,11 +63,27 @@ chmod +x scripts/*.sh
 ./scripts/build-load.sh v1
 ```
 
-### 3. 一键部署整套全栈系统
+### 3. 一键部署整套全栈系统（支持原生 YAML 或 Helm Chart 两种方式）
 
+**方式一：原生 `kubectl apply`**
 ```bash
 kubectl apply -f deploy/k8s/
 kubectl -n k8s-lab get pods -o wide -w
+```
+
+**方式二：使用 Helm Chart 一键安装 / 升级 / 回滚**（推荐多环境复用，模板位于 `deploy/helm/k8s-fullstack-lab/`）
+```bash
+# 安装到独立命名空间（可通过 --set 覆盖任意参数或通过 -f 传入 values-prod.yaml）
+helm upgrade --install my-lab deploy/helm/k8s-fullstack-lab \
+  -n k8s-lab-helm --create-namespace \
+  --set ingress.host=helm.k8s-lab.local
+
+# 一键将全部 5 个微服务升级至 v2
+helm upgrade my-lab deploy/helm/k8s-fullstack-lab -n k8s-lab-helm --reuse-values --set global.imageTag=v2
+
+# 一键整套回滚到第 1 版
+helm history my-lab -n k8s-lab-helm
+helm rollback my-lab 1 -n k8s-lab-helm
 ```
 
 等待全部 Pod 变为 `Running` 且 `READY` 后，可以通过以下任意方式打开前端观测台：
@@ -158,7 +174,7 @@ minikube tunnel
    kubectl -n k8s-lab set image deployment/core-rpc core-rpc=k8s-lab/core-rpc:v2
    kubectl -n k8s-lab rollout status deployment/gateway-api deployment/core-rpc
    ```
-3. 验证 `k6` 输出：`http_req_failed` 保持 **0.00%**，证明 `maxUnavailable: 0` + `readinessProbe` + `SIGTERM` 优雅停机完整生效。如需回滚：
+3. 验证 `k6` 输出：`http_req_failed` 保持 **0.00%**，证明 `maxUnavailable: 0` + `readinessProbe` + `lifecycle.preStop`（5s 等待 `kube-proxy` 摘流）+ `SIGTERM` 优雅停机完整生效。如需回滚：
    ```bash
    kubectl -n k8s-lab rollout undo deployment/gateway-api
    ```

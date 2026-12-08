@@ -1,0 +1,15 @@
+k8s-fullstack-lab ({{ .Release.Name }}) 已部署到命名空间: {{ .Release.Namespace }}
+当前镜像版本 tag: {{ .Values.global.imageTag }}
+
+1. 查看所有 Pod 跨节点分布：
+   kubectl -n {{ .Release.Namespace }} get pods -o wide
+
+2. 端口转发打开前端全栈观测台：
+   kubectl -n {{ .Release.Namespace }} port-forward svc/frontend-svc 8088:80
+   然后浏览器访问 http://127.0.0.1:8088
+
+3. 一键升级到新镜像版本（如 v2）：
+   helm upgrade {{ .Release.Name }} deploy/helm/k8s-fullstack-lab -n {{ .Release.Namespace }} --set global.imageTag=v2
+
+4. 一键回滚到上一版本：
+   helm rollback {{ .Release.Name }} 1 -n {{ .Release.Namespace }}

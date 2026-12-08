@@ -1,0 +1,244 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-api-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: gateway-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.gatewayApi.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: gateway-api
+  template:
+    metadata:
+      labels:
+        app: gateway-api
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- include "k8s-lab.antiAffinity" "gateway-api" | nindent 6 }}
+      containers:
+        - name: gateway-api
+          image: {{ printf "%s:%s" .Values.gatewayApi.image .Values.global.imageTag }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: HTTP_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: HTTP_PORT
+            - name: CORE_RPC_TARGET
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: CORE_RPC_TARGET
+            - name: AI_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: AI_SERVICE_URL
+            - name: MYSQL_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: MYSQL_DSN
+          resources:
+            {{- toYaml .Values.gatewayApi.resources | nindent 12 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.global.preStopSleepSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-rpc-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app: core-rpc
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-rpc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.coreRpc.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: core-rpc
+  template:
+    metadata:
+      labels:
+        app: core-rpc
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- include "k8s-lab.antiAffinity" "core-rpc" | nindent 6 }}
+      containers:
+        - name: core-rpc
+          image: {{ printf "%s:%s" .Values.coreRpc.image .Values.global.imageTag }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 50051
+              name: grpc
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: GRPC_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: GRPC_PORT
+            - name: REDIS_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: REDIS_ADDR
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: REDIS_PASSWORD
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RABBITMQ_URL
+          resources:
+            {{- toYaml .Values.coreRpc.resources | nindent 12 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.global.preStopSleepSeconds }}
+          readinessProbe:
+            grpc:
+              port: 50051
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            grpc:
+              port: 50051
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.taskWorker.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: task-worker
+  template:
+    metadata:
+      labels:
+        app: task-worker
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- include "k8s-lab.antiAffinity" "task-worker" | nindent 6 }}
+      containers:
+        - name: task-worker
+          image: {{ printf "%s:%s" .Values.taskWorker.image .Values.global.imageTag }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: PROCESS_DELAY_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: PROCESS_DELAY_MS
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RABBITMQ_URL
+            - name: MYSQL_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: MYSQL_DSN
+          resources:
+            {{- toYaml .Values.taskWorker.resources | nindent 12 }}

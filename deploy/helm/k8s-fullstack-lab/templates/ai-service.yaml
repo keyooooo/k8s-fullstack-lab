@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-service-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: ai-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k8s-lab.commonLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.aiService.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: ai-service
+  template:
+    metadata:
+      labels:
+        app: ai-service
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- include "k8s-lab.antiAffinity" "ai-service" | nindent 6 }}
+      containers:
+        - name: ai-service
+          image: {{ printf "%s:%s" .Values.aiService.image .Values.global.imageTag }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: MOCK_LLM
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: MOCK_LLM
+            - name: OPENAI_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: OPENAI_MODEL
+            - name: OPENAI_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: OPENAI_BASE_URL
+            - name: HISTORY_TTL_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: HISTORY_TTL_SECONDS
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: REDIS_URL
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: OPENAI_API_KEY
+          resources:
+            {{- toYaml .Values.aiService.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 15
+            failureThreshold: 3
